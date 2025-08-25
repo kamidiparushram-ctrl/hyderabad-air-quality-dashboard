@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hyderabad Air Quality Monitor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Leaflet CSS and JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    <style>
+        .map-container {
+            height: 400px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .aqi-indicator {
+            transition: all 0.3s ease;
+        }
+        .pollutant-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+        }
+        .wind-direction {
+            transition: transform 0.5s ease;
+        }
+        .health-impact {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+        }
+        .aqi-scale {
+            background: linear-gradient(to right, #00e400, #ffff00, #ff7e00, #ff0000, #99004c, #7e0023);
+        }
+        /* Custom marker styles for Leaflet */
+        .leaflet-marker-icon.aqi-marker {
+            border-radius: 50%;
+            border: 2px solid white; /* Optional: for better visibility */
+        }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans">
+    <header class="bg-blue-600 text-white shadow-lg">
+        <div class="container mx-auto px-4 py-6">
+            <div class="flex flex-col md:flex-row justify-between items-center">
+                <div class="flex items-center mb-4 md:mb-0">
+                    <i class="fas fa-wind text-3xl mr-3"></i>
+                    <h1 class="text-2xl md:text-3xl font-bold">Hyderabad Air Quality Dashboard</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="bg-blue-500 px-4 py-2 rounded-full flex items-center">
+                        <i class="fas fa-map-marker-alt mr-2"></i>
+                        <span>Hyderabad, India</span>
+                    </div>
+                    <button id="refresh-btn" class="bg-white text-blue-600 px-4 py-2 rounded-full hover:bg-gray-100 transition">
+                        <i class="fas fa-sync-alt mr-2"></i>Refresh Data
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-4 py-8">
+        <!-- Current AQI Section -->
+        <section class="mb-12">
+            <div class="bg-white rounded-xl shadow-md overflow-hidden">
+                <div class="p-6">
+                    <h2 class="text-2xl font-bold text-gray-800 mb-6">Current Air Quality Index (AQI)</h2>
+                    
+                    <div class="flex flex-col lg:flex-row gap-6">
+                        <!-- Main AQI Card -->
+                        <div class="bg-white border border-gray-200 rounded-xl p-6 shadow-sm flex-1">
+                            <div class="flex items-center justify-between mb-4">
+                                <h3 class="text-xl font-semibold text-gray-700">Today's AQI</h3>
+                                <span class="px-3 py-1 rounded-full text-sm font-medium bg-yellow-100 text-yellow-800">Moderate</span>
+                            </div>
+                            
+                            <div class="flex items-center justify-between">
+                                <div class="text-5xl font-bold text-gray-800">84</div>
+                                <div class="aqi-indicator relative w-24 h-24">
+                                    <svg class="w-full h-full" viewBox="0 0 36 36">
+                                        <path
+                                            d="M18 2.0845
+                                                a 15.9155 15.9155 0 0 1 0 31.831
+                                                a 15.9155 15.9155 0 0 1 0 -31.831"
+                                            fill="none"
+                                            stroke="#e0e0e0"
+                                            stroke-width="3"
+                                            stroke-dasharray="100, 100"
+                                        />
+                                        <path
+                                            d="M18 2.0845
+                                                a 15.9155 15.9155 0 0 1 0 31.831
+                                                a 15.9155 15.9155 0 0 1 0 -31.831"
+                                            fill="none"
+                                            stroke="#f59e0b"
+                                            stroke-width="3"
+                                            stroke-dasharray="60, 100"
+                                            stroke-linecap="round"
+                                        />
+                                        <text x="18" y="20.5" text-anchor="middle" font-size="8" fill="#4b5563" font-weight="bold">Moderate</text>
+                                    </svg>
+                                </div>
+                            </div>
+                            
+                            <div class="mt-6 grid grid-cols-2 gap-4">
+                                <div class="flex items-center">
+                                    <i class="fas fa-temperature-high text-red-400 mr-2"></i>
+                                    <span class="text-gray-600">31°C / 21°C</span>
+                                </div>
+                                <div class="flex items-center">
+                                    <i class="fas fa-wind text-blue-400 mr-2"></i>
+                                    <span class="text-gray-600">25.2 km/h</span>
+                                </div>
+                                <div class="flex items-center">
+                                    <i class="fas fa-tint text-blue-200 mr-2"></i>
+                                    <span class="text-gray-600">58% Humidity</span>
+                                </div>
+                                <div class="flex items-center">
+                                    <i class="fas fa-compass text-green-400 mr-2"></i>
+                                    <span class="text-gray-600">278° Wind</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Health Recommendations -->
+                        <div class="health-impact bg-white border border-gray-200 rounded-xl p-6 shadow-sm flex-1">
+                            <h3 class="text-xl font-semibold text-gray-700 mb-4">Health Recommendations</h3>
+                            <div class="space-y-3">
+                                <div class="flex items-start">
+                                    <i class="fas fa-info-circle text-blue-500 mt-1 mr-2"></i>
+                                    <p class="text-gray-600">Air quality is acceptable; however, there may be a risk for some people, particularly those who are unusually sensitive to air pollution.</p>
+                                </div>
+                                <div class="flex items-start">
+                                    <i class="fas fa-lungs text-red-400 mt-1 mr-2"></i>
+                                    <p class="text-gray-600">Active children and adults, and people with respiratory disease, such as asthma, should limit prolonged outdoor exertion.</p>
+                                </div>
+                                <div class="flex items-start">
+                                    <i class="fas fa-mask text-purple-500 mt-1 mr-2"></i>
+                                    <p class="text-gray-600">Consider wearing an N95 mask if you're sensitive to air pollution or will be outside for extended periods.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Weekly Forecast -->
+        <section class="mb-12">
+            <div class="bg-white rounded-xl shadow-md overflow-hidden">
+                <div class="p-6">
+                    <h2 class="text-2xl font-bold text-gray-800 mb-6">7-Day Air Quality Forecast</h2>
+                    
+                    <div class="overflow-x-auto">
+                        <div class="flex space-x-4 pb-4">
+                            <!-- Forecast Cards -->
+                            <div class="forecast-card min-w-[150px] bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
+                                <div class="text-center">
+                                    <div class="font-medium text-gray-700">Today</div>
+                                    <div class="text-2xl font-bold my-2">84</div>
+                                    <div class="flex justify-center mb-2">
+                                        <i class="fas fa-sun text-yellow-400 text-2xl"></i>
+                                    </div>
+                                    <div class="text-sm text-gray-500">31° / 21°</div>
+                                    <div class="flex items-center justify-center mt-2">
+                                        <i class="fas fa-wind text-blue-400 mr-1 text-sm"></i>
+                                        <span class="text-xs">25.2 km/h</span>
+                                    </div>
+                                    <div class="flex items-center justify-center">
+                                        <i class="fas fa-tint text-blue-200 mr-1 text-sm"></i>
+                                        <span class="text-xs">58%</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="forecast-card min-w-[150px] bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
+                                <div class="text-center">
+                                    <div class="font-medium text-gray-700">Tue</div>
+                                    <div class="text-2xl font-bold my-2">59</div>
+                                    <div class="flex justify-center mb-2">
+                                        <i class="fas fa-cloud-rain text-blue-400 text-2xl"></i>
+                                    </div>
+                                    <div class="text-sm text-gray-500">27° / 22°</div>
+                                    <div class="flex items-center justify-center mt-2">
+                                        <i class="fas fa-wind text-blue-400 mr-1 text-sm"></i>
+                                        <span class="text-xs">21.6 km/h</span>
+                                    </div>
+                                    <div class="flex items-center justify-center">
+                                        <i class="fas fa-tint text-blue-200 mr-1 text-sm"></i>
+                                        <span class="text-xs">74%</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="forecast-card min-w-[150px] bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
+                                <div class="text-center">
+                                    <div class="font-medium text-gray-700">Wed</div>
+                                    <div class="text-2xl font-bold my-2">68</div>
+                                    <div class="flex justify-center mb-2">
+                                        <i class="fas fa-cloud-showers-heavy text-blue-500 text-2xl"></i>
+                                    </div>
+                                    <div class="text-sm text-gray-500">24° / 21°</div>
+                                    <div class="flex items-center justify-center mt-2">
+                                        <i class="fas fa-wind text-blue-400 mr-1 text-sm"></i>
+                                        <span class="text-xs">21.6 km/h</span>
+                                    </div>
+                                    <div class="flex items-center justify-center">
+                                        <i class="fas fa-tint text-blue-200 mr-1 text-sm"></i>
+                                        <span class="text-xs">85%</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="forecast-card min-w-[150px] bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
+                                <div class="text-center">
+                                    <div class="font-medium text-gray-700">Thu</div>
+                                    <div class="text-2xl font-bold my-2">69</div>
+                                    <div class="flex justify-center mb-2">
+                                        <i class="fas fa-cloud-showers-heavy text-blue-500 text-2xl"></i>
+                                    </div>
+                                    <div class="text-sm text-gray-500">28° / 21°</div>
+                                    <div class="flex items-center justify-center mt-2">
+                                        <i class="fas fa-wind text-blue-400 mr-1 text-sm"></i>
+                                        <span class="text-xs">25.2 km/h</span>
+                                    </div>
+                                    <div class="flex items-center justify-center">
+                                        <i class="fas fa-tint text-blue-200 mr-1 text-sm"></i>
+                                        <span class="text-xs">69%</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="forecast-card min-w-[150px] bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
+                                <div class="text-center">
+                                    <div class="font-medium text-gray-700">Fri</div>
+                                    <div class="text-2xl font-bold my-2">67</div>
+                                    <div class="flex justify-center mb-2">
+                                        <i class="fas fa-cloud-sun text-yellow-300 text-2xl"></i>
+                                    </div>
+                                    <div class="text-sm text-gray-500">27° / 22°</div>
+                                    <div class="flex items-center justify-center mt-2">
+                                        <i class="fas fa-wind text-blue-400 mr-1 text-sm"></i>
+                                        <span class="text-xs">21.6 km/h</span>
+                                    </div>
+                                    <div class="flex items-center justify-center">
+                                        <i class="fas fa-tint text-blue-200 mr-1 text-sm"></i>
+                                        <span class="text-xs">66%</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="forecast-card min-w-[150px] bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
+                                <div class="text-center">
+                                    <div class="font-medium text-gray-700">Sat</div>
+                                    <div class="text-2xl font-bold my-2">75</div>
+                                    <div class="flex justify-center mb-2">
+                                        <i class="fas fa-cloud-sun text-yellow-300 text-2xl"></i>
+                                    </div>
+                                    <div class="text-sm text-gray-500">28° / 22°</div>
+                                    <div class="flex items-center justify-center mt-2">
+                                        <i class="fas fa-wind text-blue-400 mr-1 text-sm"></i>
+                                        <span class="text-xs">21.6 km/h</span>
+                                    </div>
+                                    <div class="flex items-center justify-center">
+                                        <i class="fas fa-tint text-blue-200 mr-1 text-sm"></i>
+                                        <span class="text-xs">64%</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="forecast-card min-w-[150px] bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
+                                <div class="text-center">
+                                    <div class="font-medium text-gray-700">Sun</div>
+                                    <div class="text-2xl font-bold my-2">80</div>
+                                    <div class="flex justify-center mb-2">
+                                        <i class="fas fa-sun text-yellow-400 text-2xl"></i>
+                                    </div>
+                                    <div class="text-sm text-gray-500">28° / 22°</div>
+                                    <div class="flex items-center justify-center mt-2">
+                                        <i class="fas fa-wind text-blue-400 mr-1 text-sm"></i>
+                                        <span class="text-xs">25.2 km/h</span>
+                                    </div>
+                                    <div class="flex items-center justify-center">
+                                        <i class="fas fa-tint text-blue-200 mr-1 text-sm"></i>
+                                        <span class="text-xs">61%</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Map and Pollutants Section -->
+        <section class="mb-12">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Map Section -->
+                <div class="lg:col-span-2">
+                    <div class="bg-white rounded-xl shadow-md overflow-hidden">
+                        <div class="p-6">
+                            <h2 class="text-2xl font-bold text-gray-800 mb-4">Air Quality Map</h2>
+                            <div class="map-container relative">
+                                <div id="map" class="w-full h-full rounded-lg"></div>
+                                <div class="absolute bottom-4 left-4 bg-white p-2 rounded-lg shadow-md">
+                                    <div class="flex items-center">
+                                        <div class="w-4 h-4 bg-green-500 rounded-full mr-2"></div>
+                                        <span class="text-xs">Good</span>
+                                    </div>
+                                    <div class="flex items-center mt-1">
+                                        <div class="w-4 h-4 bg-yellow-500 rounded-full mr-2"></div>
+                                        <span class="text-xs">Moderate</span>
+                                    </div>
+                                    <div class="flex items-center mt-1">
+                                        <div class="w-4 h-4 bg-orange-500 rounded-full mr-2"></div>
+                                        <span class="text-xs">Unhealthy for Sensitive Groups</span>
+                                    </div>
+                                    <div class="flex items-center mt-1">
+                                        <div class="w-4 h-4 bg-red-500 rounded-full mr-2"></div>
+                                        <span class="text-xs">Unhealthy</span>
+                                    </div>
+                                    <div class="flex items-center mt-1">
+                                        <div class="w-4 h-4 bg-purple-500 rounded-full mr-2"></div>
+                                        <span class="text-xs">Very Unhealthy</span>
+                                    </div>
+                                    <div class="flex items-center mt-1">
+                                        <div class="w-4 h-4 bg-maroon-500 rounded-full mr-2"></div>
+                                        <span class="text-xs">Hazardous</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Pollutants Section -->
+                <div>
+                    <div class="bg-white rounded-xl shadow-md overflow-hidden h-full">
+                        <div class="p-6">
+                            <h2 class="text-2xl font-bold text-gray-800 mb-6">Air Pollutants</h2>
+                            
+                            <div class="space-y-4">
+                                <!-- PM2.5 -->
+                                <div class="pollutant-card bg-white border border-gray-200 rounded-lg p-4 shadow-sm hover:shadow-md transition">
+                                    <div class="flex justify-between items-center mb-2">
+                                        <div class="flex items-center">
+                                            <div class="w-8 h-8 bg-red-100 rounded-full flex items-center justify-center mr-3">
+                                                <i class="fas fa-smog text-red-500"></i>
+                                            </div>
+                                            <div>
+                                                <h3 class="font-semibold text-gray-700">PM2.5</h3>
+                                                <p class="text-xs text-gray-500">Fine particles (≤ 2.5 µm)</p>
+                                            </div>
+                                        </div>
+                                        <div class="text-right">
+                                            <div class="text-lg font-bold text-red-500">32 µg/m³</div>
+                                            <div class="text-xs text-red-500 font-medium">6.4× WHO limit</div>
+                                        </div>
+                                    </div>
+                                    <div class="w-full bg-gray-200 rounded-full h-2">
+                                        <div class="bg-red-500 h-2 rounded-full" style="width: 80%"></div>
+                                    </div>
+                                </div>
+                                
+                                <!-- PM10 -->
+                                <div class="pollutant-card bg-white border border-gray-200 rounded-lg p-4 shadow-sm hover:shadow-md transition">
+                                    <div class="flex justify-between items-center mb-2">
+                                        <div class="flex items-center">
+                                            <div class="w-8 h-8 bg-orange-100 rounded-full flex items-center justify-center mr-3">
+                                                <i class="fas fa-dust text-orange-500"></i>
+                                            </div>
+                                            <div>
+                                                <h3 class="font-semibold text-gray-700">PM10</h3>
+                                                <p class="text-xs text-gray-500">Coarse particles (≤ 10 µm)</p>
+                                            </div>
+                                        </div>
+                                        <div class="text-right">
+                                            <div class="text-lg font-bold text-orange-500">70.6 µg/m³</div>
+                                            <div class="text-xs text-orange-500 font-medium">High</div>
+                                        </div>
+                                    </div>
+                                    <div class="w-full bg-gray-200 rounded-full h-2">
+                                        <div class="bg-orange-500 h-2 rounded-full" style="width: 65%"></div>
+                                    </div>
+                                </div>
+                                
+                                <!-- O₃ -->
+                                <div class="pollutant-card bg-white border border-gray-200 rounded-lg p-4 shadow-sm hover:shadow-md transition">
+                                    <div class="flex justify-between items-center mb-2">
+                                        <div class="flex items-center">
+                                            <div class="w-8 h-8 bg-yellow-100 rounded-full flex items-center justify-center mr-3">
+                                                <i class="fas fa-sun text-yellow-500"></i>
+                                            </div>
+                                            <div>
+                                                <h3 class="font-semibold text-gray-700">O₃</h3>
+                                                <p class="text-xs text-gray-500">Ozone</p>
+                                            </div>
+                                        </div>
+                                        <div class="text-right">
+                                            <div class="text-lg font-bold text-yellow-500">19.5 µg/m³</div>
+                                            <div class="text-xs text-yellow-500 font-medium">Moderate</div>
+                                        </div>
+                                    </div>
+                                    <div class="w-full bg-gray-200 rounded-full h-2">
+                                        <div class="bg-yellow-500 h-2 rounded-full" style="width: 30%"></div>
+                                    </div>
+                                </div>
+                                
+                                <!-- NO₂ -->
+                                <div class="pollutant-card bg-white border border-gray-200 rounded-lg p-4 shadow-sm hover:shadow-md transition">
+                                    <div class="flex justify-between items-center mb-2">
+                                        <div class="flex items-center">
+                                            <div class="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center mr-3">
+                                                <i class="fas fa-car text-blue-500"></i>
+                                            </div>
+                                            <div>
+                                                <h3 class="font-semibold text-gray-700">NO₂</h3>
+                                                <p class="text-xs text-gray-500">Nitrogen Dioxide</p>
+                                            </div>
+                                        </div>
+                                        <div class="text-right">
+                                            <div class="text-lg font-bold text-blue-500">14.5 µg/m³</div>
+                                            <div class="text-xs text-blue-500 font-medium">Good</div>
+                                        </div>
+                                    </div>
+                                    <div class="w-full bg-gray-200 rounded-full h-2">
+                                        <div class="bg-blue-500 h-2 rounded-full" style="width: 20%"></div>
+                                    </div>
+                                </div>
+                                
+                                <!-- SO₂ -->
+                                <div class="pollutant-card bg-white border border-gray-200 rounded-lg p-4 shadow-sm hover:shadow-md transition">
+                                    <div class="flex justify-between items-center mb-2">
+                                        <div class="flex items-center">
+                                            <div class="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center mr-3">
+                                                <i class="fas fa-industry text-purple-500"></i>
+                                            </div>
+                                            <div>
+                                                <h3 class="font-semibold text-gray-700">SO₂</h3>
+                                                <p class="text-xs text-gray-500">Sulphur Dioxide</p>
+                                            </div>
+                                        </div>
+                                        <div class="text-right">
+                                            <div class="text-lg font-bold text-purple-500">7.9 µg/m³</div>
+                                            <div class="text-xs text-purple-500 font-medium">Good</div>
+                                        </div>
+                                    </div>
+                                    <div class="w-full bg-gray-200 rounded-full h-2">
+                                        <div class="bg-purple-500 h-2 rounded-full" style="width: 15%"></div>
+                                    </div>
+                                </div>
+                                
+                                <!-- CO -->
+                                <div class="pollutant-card bg-white border border-gray-200 rounded-lg p-4 shadow-sm hover:shadow-md transition">
+                                    <div class="flex justify-between items-center mb-2">
+                                        <div class="flex items-center">
+                                            <div class="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center mr-3">
+                                                <i class="fas fa-fire text-gray-500"></i>
+                                            </div>
+                                            <div>
+                                                <h3 class="font-semibold text-gray-700">CO</h3>
+                                                <p class="text-xs text-gray-500">Carbon Monoxide</p>
+                                            </div>
+                                        </div>
+                                        <div class="text-right">
+                                            <div class="text-lg font-bold text-gray-500">455 µg/m³</div>
+                                            <div class="text-xs text-gray-500 font-medium">Moderate</div>
+                                        </div>
+                                    </div>
+                                    <div class="w-full bg-gray-200 rounded-full h-2">
+                                        <div class="bg-gray-500 h-2 rounded-full" style="width: 40%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Historical Data and AQI Scale -->
+        <section class="mb-12">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Historical Data Chart -->
+                <div class="bg-white rounded-xl shadow-md overflow-hidden">
+                    <div class="p-6">
+                        <h2 class="text-2xl font-bold text-gray-800 mb-6">Historical PM2.5 Levels (Last 30 Days)</h2>
+                        <canvas id="historicalChart" height="300"></canvas>
+                    </div>
+                </div>
+                
+                <!-- AQI Scale -->
+                <div class="bg-white rounded-xl shadow-md overflow-hidden">
+                    <div class="p-6">
+                        <h2 class="text-2xl font-bold text-gray-800 mb-6">AQI Scale</h2>
+                        
+                        <div class="aqi-scale h-8 rounded-full mb-6 overflow-hidden">
+                            <div class="flex justify-between px-2 text-white text-xs font-bold h-full items-center">
+                                <span>0</span>
+                                <span>50</span>
+                                <span>100</span>
+                                <span>150</span>
+                                <span>200</span>
+                                <span>300</span>
+                                <span>500</span>
+                            </div>
+                        </div>
+                        
+                        <div class="space-y-3">
+                            <div class="flex items-center">
+                                <div class="w-4 h-4 bg-green-500 rounded-full mr-3"></div>
+                                <div class="flex-1">
+                                    <h3 class="font-semibold">Good (0-50)</h3>
+                                    <p class="text-sm text-gray-600">Air quality is satisfactory, and air pollution poses little or no risk.</p>
+                                </div>
+                            </div>
+                            
+                            <div class="flex items-center">
+                                <div class="w-4 h-4 bg-yellow-500 rounded-full mr-3"></div>
+                                <div class="flex-1">
+                                    <h3 class="font-semibold">Moderate (51-100)</h3>
+                                    <p class="text-sm text-gray-600">Air quality is acceptable; however, there may be a moderate health concern for a very small number of people.</p>
+                                </div>
+                            </div>
+                            
+                            <div class="flex items-center">
+                                <div class="w-4 h-4 bg-orange-500 rounded-full mr-3"></div>
+                                <div class="flex-1">
+                                    <h3 class="font-semibold">Unhealthy for Sensitive Groups (101-150)</h3>
+                                    <p class="text-sm text-gray-600">Members of sensitive groups may experience health effects.</p>
+                                </div>
+                            </div>
+                            
+                            <div class="flex items-center">
+                                <div class="w-4 h-4 bg-red-500 rounded-full mr-3"></div>
+                                <div class="flex-1">
+                                    <h3 class="font-semibold">Unhealthy (151-200)</h3>
+                                    <p class="text-sm text-gray-600">Everyone may begin to experience health effects.</p>
+                                </div>
+                            </div>
+                            
+                            <div class="flex items-center">
+                                <div class="w-4 h-4 bg-purple-500 rounded-full mr-3"></div>
+                                <div class="flex-1">
+                                    <h3 class="font-semibold">Very Unhealthy (201-300)</h3>
+                                    <p class="text-sm text-gray-600">Health alert: everyone may experience more serious health effects.</p>
+                                </div>
+                            </div>
+                            
+                            <div class="flex items-center">
+                                <div class="w-4 h-4 bg-maroon-500 rounded-full mr-3"></div>
+                                <div class="flex-1">
+                                    <h3 class="font-semibold">Hazardous (301-500)</h3>
+                                    <p class="text-sm text-gray-600">Health warnings of emergency conditions.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="bg-gray-800 text-white py-8">
+        <div class="container mx-auto px-4">
+            <div class="flex flex-col md:flex-row justify-between items-center">
+                <div class="mb-4 md:mb-0">
+                    <h2 class="text-xl font-bold">Hyderabad Air Quality Monitor</h2>
+                    <p class="text-gray-400 text-sm">Real-time air quality data for Hyderabad, India</p>
+                </div>
+                <div class="flex space-x-4">
+                    <a href="#" class="text-gray-400 hover:text-white transition">
+                        <i class="fab fa-twitter"></i>
+                    </a>
+                    <a href="#" class="text-gray-400 hover:text-white transition">
+                        <i class="fab fa-facebook"></i>
+                    </a>
+                    <a href="#" class="text-gray-400 hover:text-white transition">
+                        <i class="fab fa-instagram"></i>
+                    </a>
+                </div>
+            </div>
+            <div class="border-t border-gray-700 mt-6 pt-6 text-center text-gray-400 text-sm">
+                <p>Data sources: IQAir, AirVisual, and government monitoring stations</p>
+                <p class="mt-2">Last updated: <span id="last-updated">Just now</span></p>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Initialize Leaflet Map
+        function initMap() {
+            const hyderabad = { lat: 17.3850, lng: 78.4867 };
+            const map = L.map('map').setView([hyderabad.lat, hyderabad.lng], 11);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+
+            // Add markers for air quality stations (simulated)
+            const locations = [
+                { lat: 17.3850, lng: 78.4867, aqi: 84, name: "Central Hyderabad" },
+                { lat: 17.4500, lng: 78.3800, aqi: 76, name: "North Hyderabad" },
+                { lat: 17.3200, lng: 78.5200, aqi: 92, name: "South Hyderabad" },
+                { lat: 17.4100, lng: 78.5500, aqi: 68, name: "East Hyderabad" },
+                { lat: 17.3900, lng: 78.4000, aqi: 120, name: "West Hyderabad" }, // Unhealthy for Sensitive Groups
+                { lat: 17.5000, lng: 78.4500, aqi: 160, name: "Jeedimetla" }, // Unhealthy
+                { lat: 17.3000, lng: 78.3000, aqi: 45, name: "Gachibowli" } // Good
+            ];
+
+            locations.forEach(location => {
+                let color;
+                if (location.aqi <= 50) color = 'green';
+                else if (location.aqi <= 100) color = 'yellow';
+                else if (location.aqi <= 150) color = 'orange';
+                else if (location.aqi <= 200) color = 'red';
+                else if (location.aqi <= 300) color = 'purple';
+                else color = 'maroon';
+
+                // Using L.circleMarker for colored circles
+                L.circleMarker([location.lat, location.lng], {
+                    radius: 10,
+                    fillColor: color,
+                    color: "#000", // Border color
+                    weight: 1,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                })
+                .addTo(map)
+                .bindPopup(`<b>${location.name}</b><br>AQI: ${location.aqi}`);
+            });
+        }
+
+        // Initialize Historical Data Chart
+        const historicalCtx = document.getElementById('historicalChart').getContext('2d');
+        const historicalChart = new Chart(historicalCtx, {
+            type: 'line',
+            data: {
+                labels: Array.from({length: 30}, (_, i) => `${i+1} Jun`),
+                datasets: [{
+                    label: 'PM2.5 (µg/m³)',
+                    data: [28, 32, 35, 30, 34, 38, 42, 40, 36, 32, 30, 28, 26, 28, 30, 32, 35, 38, 40, 42, 45, 42, 38, 35, 32, 30, 28, 26, 28, 32],
+                    borderColor: 'rgba(239, 68, 68, 1)',
+                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.3
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: {
+                        position: 'top',
+                    },
+                    tooltip: {
+                        mode: 'index',
+                        intersect: false,
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: false,
+                        title: {
+                            display: true,
+                            text: 'PM2.5 (µg/m³)'
+                        }
+                    }
+                }
+            }
+        });
+
+        // Refresh button functionality
+        document.getElementById('refresh-btn').addEventListener('click', function() {
+            this.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Refreshing...';
+            setTimeout(() => {
+                this.innerHTML = '<i class="fas fa-sync-alt mr-2"></i>Refresh Data';
+                document.getElementById('last-updated').textContent = new Date().toLocaleString();
+                
+                // Simulate data refresh
+                const aqiIndicator = document.querySelector('.aqi-indicator svg path:nth-child(2)');
+                const newValue = Math.floor(Math.random() * 60) + 40;
+                aqiIndicator.setAttribute('stroke-dasharray', `${newValue}, 100`);
+                
+                // Change color based on new value
+                let color = '#f59e0b'; // yellow
+                if (newValue <= 50) color = '#10b981'; // green
+                else if (newValue >= 80) color = '#ef4444'; // red
+                aqiIndicator.setAttribute('stroke', color);
+                
+                // Update AQI number
+                document.querySelector('.aqi-indicator').previousElementSibling.textContent = newValue;
+            }, 1500);
+        });
+
+        // Animate wind direction indicators
+        const windIcons = document.querySelectorAll('.fa-wind');
+        windIcons.forEach(icon => {
+            const parent = icon.closest('.flex.items-center.justify-center');
+            if (parent) {
+                const degrees = Math.floor(Math.random() * 360);
+                icon.style.transform = `rotate(${degrees}deg)`;
+            }
+        });
+
+        // Initialize map on page load
+        document.addEventListener('DOMContentLoaded', initMap);
+    </script>
+</body>
+</html>
+```
